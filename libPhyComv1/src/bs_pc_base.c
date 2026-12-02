@@ -439,6 +439,29 @@ void pb_phy_get_wait_s(pb_phy_state_t *this, uint d, pb_wait_t *wait_s) {
   }
 }
 
+void pb_phy_get_waitv2_s(pb_phy_state_t *this, uint d, pb_waitv2_t *wait_s) {
+  if ( pb_phy_is_connected_to_device(this, d) ) {
+    read(this->ff_dtp[d], wait_s, sizeof(pb_waitv2_t));
+  }
+}
+
+/**
+ * Respond to the device at the end of a v2 wait,
+ * telling it when the wait ended
+ */
+void pb_phy_resp_waitv2(pb_phy_state_t *this, uint d, pb_waitv2_done_t *wait_done_s) {
+  if ( pb_phy_is_connected_to_device(this, d) ) {
+    pb_send_msg(this->ff_ptd[d], PB_MSG_WAITV2_END,
+                (void *)wait_done_s, sizeof(pb_waitv2_done_t));
+  }
+}
+
+void pb_phy_get_wake_s(pb_phy_state_t *this, uint d, pb_wake_t *wake_s) {
+  if ( pb_phy_is_connected_to_device(this, d) ) {
+    read(this->ff_dtp[d], wake_s, sizeof(pb_wake_t));
+  }
+}
+
 /**
  * Initialize the communication interface with the phy
  *
@@ -639,4 +662,75 @@ int pb_dev_request_wait_block(pb_dev_state_t *this, pb_wait_t *wait_s) {
   if (ret)
     return ret;
   return pb_dev_pick_wait_resp(this);
+}
+
+/**
+ * Request a non blocking v2 wait to the phy
+ * Note that eventually the caller needs to pick the wait response
+ * from the phy with pb_dev_pick_waitv2_resp()
+ */
+int pb_dev_request_waitv2_nonblock(pb_dev_state_t *this, pb_waitv2_t *wait_s) {
+  CHECK_CONNECTED(this->connected);
+  pb_send_msg(this->ff_dtp, PB_MSG_WAITV2, (void *)wait_s, sizeof(pb_waitv2_t));
+  return 0;
+}
+
+/**
+ * Block until getting a v2 wait response from the phy
+ * If everything goes ok, 0 is returned, and wait_done_s->end holds
+ * the time at which the wait ended (which is earlier than the requested end
+ * if another device woke this one)
+ * Otherwise, we should disconnect (-1 will be returned)
+ */
+int pb_dev_pick_waitv2_resp(pb_dev_state_t *this, pb_waitv2_done_t *wait_done_s) {
+  CHECK_CONNECTED(this->connected);
+
+  pc_header_t header = PB_MSG_DISCONNECT;
+
+  if (pb_dev_read(this, &header, sizeof(header)) == -1) {
+    return -1;
+  }
+
+  if (header == PB_MSG_DISCONNECT) {
+    pb_dev_clean_up(this);
+    return -1;
+  } else if (header == PB_MSG_WAITV2_END) {
+    if (pb_dev_read(this, wait_done_s, sizeof(pb_waitv2_done_t)) == -1) {
+      return -1;
+    }
+    return 0;
+  } else {
+    INVALID_RESP(header);
+    return -1;
+  }
+}
+
+/**
+ * Request a v2 wait to the phy and block until receiving the response
+ * If everything goes ok 0 is returned
+ *
+ * Otherwise, we should disconnect (-1 will be returned)
+ */
+int pb_dev_request_waitv2_block(pb_dev_state_t *this, pb_waitv2_t *wait_s,
+                                pb_waitv2_done_t *wait_done_s) {
+  CHECK_CONNECTED(this->connected);
+  int ret;
+  ret = pb_dev_request_waitv2_nonblock(this, wait_s);
+  if (ret)
+    return ret;
+  return pb_dev_pick_waitv2_resp(this, wait_done_s);
+}
+
+/**
+ * Ask the phy to end the wakeable wait of another device now
+ *
+ * The phy does not respond. The device continues with its next request.
+ * Waking a device which is not in a wakeable wait, or whose wait ends now
+ * anyhow, has no effect.
+ * Returns 0 (or -1 if not connected)
+ */
+int pb_dev_request_wake(pb_dev_state_t *this, pb_wake_t *wake_s) {
+  CHECK_CONNECTED(this->connected);
+  pb_send_msg(this->ff_dtp, PB_MSG_WAKE, (void *)wake_s, sizeof(pb_wake_t));
+  return 0;
 }
