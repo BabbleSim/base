@@ -41,6 +41,9 @@ void pb_phy_disconnect_devices(pb_phy_state_t *state);
 pc_header_t pb_phy_get_next_request(pb_phy_state_t *state, uint d);
 void pb_phy_get_wait_s(pb_phy_state_t *state, uint d, pb_wait_t *wait_s);
 void pb_phy_resp_wait(pb_phy_state_t *state, uint d);
+void pb_phy_get_waitv2_s(pb_phy_state_t *state, uint d, pb_waitv2_t *wait_s);
+void pb_phy_resp_waitv2(pb_phy_state_t *state, uint d, pb_waitv2_done_t *wait_done_s);
+void pb_phy_get_wake_s(pb_phy_state_t *state, uint d, pb_wake_t *wake_s);
 void pb_phy_free_one_device(pb_phy_state_t *state, int d);
 
 typedef struct {
@@ -65,6 +68,11 @@ int pb_dev_read(pb_dev_state_t *state, void *buf, size_t n_bytes);
 int pb_dev_request_wait_block(pb_dev_state_t *state, pb_wait_t *wait_s);
 int pb_dev_request_wait_nonblock(pb_dev_state_t *state, pb_wait_t *wait_s);
 int pb_dev_pick_wait_resp(pb_dev_state_t *state);
+int pb_dev_request_waitv2_block(pb_dev_state_t *state, pb_waitv2_t *wait_s,
+                                pb_waitv2_done_t *wait_done_s);
+int pb_dev_request_waitv2_nonblock(pb_dev_state_t *state, pb_waitv2_t *wait_s);
+int pb_dev_pick_waitv2_resp(pb_dev_state_t *state, pb_waitv2_done_t *wait_done_s);
+int pb_dev_request_wake(pb_dev_state_t *state, pb_wake_t *wake_s);
 
 /**
  * Check if we are connected to this device (or any device)
